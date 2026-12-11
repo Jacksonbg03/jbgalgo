@@ -14,7 +14,8 @@ export const SETS = {
 
 const privateDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "private");
 if (fs.existsSync(privateDir)) {
-  for (const file of fs.readdirSync(privateDir).filter((f) => f.endsWith(".js")).sort()) {
+  // files starting with "_" hold shared code for several sets, not a set themselves
+  for (const file of fs.readdirSync(privateDir).filter((f) => f.endsWith(".js") && !f.startsWith("_")).sort()) {
     SETS[path.basename(file, ".js")] = await import(pathToFileURL(path.join(privateDir, file)).href);
   }
 }

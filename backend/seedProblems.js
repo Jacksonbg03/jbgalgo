@@ -3,6 +3,7 @@
 // --set: which problem set to seed (default sesi1, see problems/index.js).
 // --level (SMP/SMA) optional; defaults to the set's LEVEL if it has one, otherwise the problems are for every level.
 // --deadline optional, Jakarta time: "YYYY-MM-DD HH:MM", or YYYY-MM-DD for the end of that day; without it there is no deadline.
+// --hidden optional: only admins see the problems until they are made visible (Edit problem > Visibility).
 import mongoose from "mongoose";
 import Problem from "./src/models/Problems.js";
 import { ENV } from "./src/lib/env.js";
@@ -45,13 +46,14 @@ const seed = async () => {
     await mongoose.connect(ENV.DB_URL);
     console.log("MongoDB connected");
 
-    console.log(`Set: ${setName}, level: ${level || "all"}, deadline: ${deadline || "-"}`);
+    const hidden = process.argv.includes("--hidden");
+    console.log(`Set: ${setName}, level: ${level || "all"}, deadline: ${deadline || "-"}${hidden ? ", hidden" : ""}`);
     for (const p of set.PROBLEMS) {
       if (await Problem.exists({ problemId: p.problemId })) {
         console.log(`Skipped (already exists): ${p.title}`);
         continue;
       }
-      await Problem.create({ ...prepareProblem(p), level: level ? [level] : [], deadline: deadline ? [deadline] : [] });
+      await Problem.create({ ...prepareProblem(p), level: level ? [level] : [], deadline: deadline ? [deadline] : [], hidden });
       console.log(`Seeded: ${p.title}`);
     }
 

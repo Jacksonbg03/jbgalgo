@@ -81,7 +81,7 @@ export const updateProblem = async (req, res) => {
 };
 
 // Test cases, reference sketches and check code are the answer key: never send them to students.
-const HIDE_ANSWERS = "-hiddenInputs -expectedOutput -p5.referenceCode -p5.checks.fn";
+const HIDE_ANSWERS = "-hiddenInputs -expectedOutput -expectedOutputs -p5.referenceCode -p5.checks.fn";
 // the recorded target animation is only needed on the problem's own page, not in lists
 const HIDE_FOR_LIST = `${HIDE_ANSWERS} -p5.demo`;
 
@@ -121,7 +121,10 @@ function checkSubmitLimit(userId) {
 // Input/output problems: run the code on every hidden input and compare what it prints.
 export async function gradeIo(problem, code, language) {
   const inputs = problem.hiddenInputs || [];
-  const expected = (problem.expectedOutput?.[language] || "").trim().split("\n");
+  // per-test answers (may be several lines each) or the older one-line-per-test format
+  const expected = problem.expectedOutputs?.length
+    ? problem.expectedOutputs
+    : (problem.expectedOutput?.[language] || "").trim().split("\n");
   if (inputs.length === 0) return { notGradable: "This problem has no test cases yet." };
 
   const results = await runTests(language, code, inputs.map((input) => input.replace(/\\n/g, "\n")));

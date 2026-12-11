@@ -10,7 +10,7 @@ import { SETS } from "../problems/index.js";
 import { prepareProblem } from "../problems/prepare.js";
 import { backupAllCollections } from "./backup.js";
 
-const CONTENT_FIELDS = ["title", "category", "description", "examples", "constraints", "starterCode", "hiddenInputs", "expectedOutput", "type", "p5"];
+const CONTENT_FIELDS = ["title", "category", "description", "examples", "constraints", "starterCode", "hiddenInputs", "expectedOutput", "expectedOutputs", "type", "p5"];
 
 const arg = (name) => {
   const i = process.argv.indexOf(`--${name}`);

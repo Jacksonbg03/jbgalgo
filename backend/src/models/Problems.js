@@ -30,6 +30,9 @@ const problemsSchema = new mongoose.Schema(
       python: String,
       java: String,
     },
+    // optional, one entry per hidden input and the same for every language; an entry may span several lines.
+    // When set it is used instead of expectedOutput (which holds exactly one line per hidden input).
+    expectedOutputs: { type: [String], default: undefined },
     deadline: [Date],
     level: [String],
     // hidden problems are only listed for admins
