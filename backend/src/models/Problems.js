@@ -37,6 +37,8 @@ const problemsSchema = new mongoose.Schema(
     level: [String],
     // hidden problems are only listed for admins
     hidden: { type: Boolean, default: false },
+    // optional release time: before it, the problem is only listed for admins (like hidden)
+    publishAt: Date,
     // "io": graded by comparing printed output with expectedOutput per hidden input
     // "p5": a p5.js sketch, graded by checks that compare its drawing with a reference sketch
     type: { type: String, enum: ["io", "p5"], default: "io" },

@@ -206,9 +206,11 @@ export const getAssignmentGroups = (problems, user) => {
 };
 
 // ---------- problem picker ----------
-const createdTime = (p) => new Date(p.createdAt || 0).getTime();
+// a scheduled problem counts as new from its release time, not from when it was added
+export const releasedTime = (p) => new Date(p.publishAt || p.createdAt || 0).getTime();
+const createdTime = releasedTime;
 
-/** Problems for the picker on a problem page: newest first, solved ones left out (except the one that is open). */
+/** Problems for the picker on a problem page: newest (by release) first, solved ones left out (except the one that is open). */
 export const pickerProblems = (problems, currentProblemId) =>
   (problems || [])
     .filter((p) => !p.solved || p.problemId === currentProblemId)

@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import { useSolvedProblem} from "../hooks/useProblems";
 import { ChevronRightIcon, CirclePlus, Code2Icon, PencilIcon, Plus, SearchIcon, SlidersHorizontalIcon } from "lucide-react";
 import { getDifficultyBadgeClass } from "../lib/utils";
-import { getDeadlineInfo, problemLevels } from "../lib/problemUtils";
+import { formatDateTimeEN, getDeadlineInfo, problemLevels, releasedTime } from "../lib/problemUtils";
 import DeadlineBadge from "../components/DeadlineBadge";
 import { useUser } from "@clerk/clerk-react";
 import { useState, useMemo } from "react";
@@ -16,14 +16,14 @@ import { useGetUser } from "../hooks/useUsers";
 // a problem counts as "new" for a week after it is created, until the student solves it
 const NEW_FOR_DAYS = 7;
 const isNewProblem = (p) =>
-  !p.solved && !!p.createdAt && Date.now() - new Date(p.createdAt).getTime() < NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
+  !p.solved && releasedTime(p) > 0 && Date.now() - releasedTime(p) < NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
 
 const DIFFICULTY_RANK = { Easy: 1, Medium: 2, Hard: 3 };
 const byDifficulty = (a, b) =>
   (DIFFICULTY_RANK[a.difficulty] || 0) - (DIFFICULTY_RANK[b.difficulty] || 0) ||
   (a.difficultyLevel || 0) - (b.difficultyLevel || 0) ||
   a.title.localeCompare(b.title);
-const byCreated = (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+const byCreated = (a, b) => releasedTime(a) - releasedTime(b);
 const deadlineTime = (p) => (p.deadline?.[0] ? new Date(p.deadline[0]).getTime() : Infinity);
 
 const SORTS = {
@@ -219,6 +219,9 @@ const filteredProblems = useMemo(() => {
                               <span className={`badge ${getDifficultyBadgeClass(problem.difficulty)}`}>
                                 {problem.difficulty}
                               </span>
+                              {problem?.publishAt && new Date(problem.publishAt) > Date.now() ? (
+                                <span className="badge badge-info badge-outline h-auto whitespace-nowrap">Scheduled {formatDateTimeEN(problem.publishAt)}</span>
+                              ) : ""}
                               {problem?.hidden ? (
                                 <span className="badge badge-ghost">Hidden</span>
                               ) : ""}

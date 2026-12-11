@@ -7,21 +7,31 @@ import { buildHarness, RESULTS_MARKER as P5_MARKER } from "../lib/p5Harness.js";
 // level is stored as [] / [""] / ["SMP"], or as a plain string on some older problems.
 const problemLevels = (problem) => [].concat(problem.level || []).filter(Boolean);
 
+// a problem with publishAt in the future is scheduled: students see it from that moment on
+const isPublished = (problem) => !problem.publishAt || new Date(problem.publishAt) <= new Date();
+
 const canStudentSee = (problem, user) => {
   if (user.role === "Admin") return true;
-  if (problem.hidden) return false;
+  if (problem.hidden || !isPublished(problem)) return false;
   const levels = problemLevels(problem);
   return levels.length === 0 || levels.includes(user.level);
 };
 
+const publishedFilter = () => ({ $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: new Date() } }] });
+
 const studentProblemFilter = (user) => ({
   hidden: { $ne: true },
-  $or: [
-    { level: { $exists: false } },
-    { level: null },
-    { level: { $size: 0 } },
-    { level: "" },
-    ...(user.level ? [{ level: user.level }] : []),
+  $and: [
+    publishedFilter(),
+    {
+      $or: [
+        { level: { $exists: false } },
+        { level: null },
+        { level: { $size: 0 } },
+        { level: "" },
+        ...(user.level ? [{ level: user.level }] : []),
+      ],
+    },
   ],
 });
 
@@ -326,8 +336,8 @@ export const getProblemById = async (req, res) => {
 
     if (!problem) return res.status(404).json({ error: "Problem not found" });
 
-    // hidden problems are only visible to admins (this route is public, so check the optional Clerk session)
-    if (problem.hidden) {
+    // hidden and not-yet-published problems are only visible to admins (this route is public, so check the optional Clerk session)
+    if (problem.hidden || !isPublished(problem)) {
       const clerkId = req.auth?.()?.userId;
       const isAdmin = clerkId && (await User.exists({ clerkId, role: "Admin" }));
       if (!isAdmin) return res.status(404).json({ error: "Problem not found" });
@@ -341,7 +351,7 @@ export const getProblemById = async (req, res) => {
 
 export const getProblems = async (req, res) =>{
   try {
-    const problems = await Problems.find({ hidden: { $ne: true } }).select(HIDE_FOR_LIST).sort({ difficultyLevel: 1, problemId: 1});
+    const problems = await Problems.find({ hidden: { $ne: true }, ...publishedFilter() }).select(HIDE_FOR_LIST).sort({ difficultyLevel: 1, problemId: 1});
     return res.json(problems);
   } catch (error) {
     return res.status(500).json({message: "Server error"})
