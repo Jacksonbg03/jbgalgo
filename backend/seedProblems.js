@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import Problem from "./src/models/Problems.js";
 import { ENV } from "./src/lib/env.js";
 import { SETS } from "./problems/index.js";
+import { prepareProblem } from "./problems/prepare.js";
 
 const arg = (name) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -50,7 +51,7 @@ const seed = async () => {
         console.log(`Skipped (already exists): ${p.title}`);
         continue;
       }
-      await Problem.create({ ...p, level: level ? [level] : [], deadline: deadline ? [deadline] : [] });
+      await Problem.create({ ...prepareProblem(p), level: level ? [level] : [], deadline: deadline ? [deadline] : [] });
       console.log(`Seeded: ${p.title}`);
     }
 

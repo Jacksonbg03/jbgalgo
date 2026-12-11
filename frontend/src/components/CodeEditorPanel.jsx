@@ -30,6 +30,7 @@ function CodeEditorPanel({
   code,
   isRunning,
   saveStatus,
+  lockedLanguage, // when set (p5 sketches), the language cannot be changed and this label is shown
   onLanguageChange,
   onCodeChange,
   onRunCode,
@@ -43,6 +44,9 @@ function CodeEditorPanel({
             alt={LANGUAGE_CONFIG[selectedLanguage].name}
             className="size-6 hidden sm:block"
           />
+          {lockedLanguage ? (
+            <span className="text-sm font-medium">{lockedLanguage}</span>
+          ) : (
           <select className="select select-sm" value={selectedLanguage} onChange={onLanguageChange}>
             {Object.entries(LANGUAGE_CONFIG).map(([key, lang]) => (
               <option key={key} value={key}>
@@ -50,6 +54,7 @@ function CodeEditorPanel({
               </option>
             ))}
           </select>
+          )}
         </div>
 
         <div className="flex items-center gap-3">

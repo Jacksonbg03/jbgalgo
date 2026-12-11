@@ -7,9 +7,10 @@ import mongoose from "mongoose";
 import { ENV } from "../src/lib/env.js";
 import Problems from "../src/models/Problems.js";
 import { SETS } from "../problems/index.js";
+import { prepareProblem } from "../problems/prepare.js";
 import { backupAllCollections } from "./backup.js";
 
-const CONTENT_FIELDS = ["title", "category", "description", "examples", "constraints", "starterCode", "hiddenInputs", "expectedOutput"];
+const CONTENT_FIELDS = ["title", "category", "description", "examples", "constraints", "starterCode", "hiddenInputs", "expectedOutput", "type", "p5"];
 
 const arg = (name) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -43,7 +44,8 @@ if (!confirm) {
   console.log(`Backup saved to: ${dir}`);
 
   for (const p of toUpdate) {
-    const updates = Object.fromEntries(CONTENT_FIELDS.map((f) => [f, p[f]]));
+    const prepared = prepareProblem(p);
+    const updates = Object.fromEntries(CONTENT_FIELDS.filter((f) => prepared[f] !== undefined).map((f) => [f, prepared[f]]));
     await Problems.updateOne({ problemId: p.problemId }, { $set: updates }, { runValidators: true });
   }
   console.log(`${toUpdate.length} problem(s) updated.`);

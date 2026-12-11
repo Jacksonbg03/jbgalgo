@@ -1,6 +1,7 @@
 import User from "../models/User.js";
 import Problems from "../models/Problems.js";
-import { runTests } from "../lib/codeRunner.js";
+import { runCode, runTests } from "../lib/codeRunner.js";
+import { buildHarness, RESULTS_MARKER as P5_MARKER } from "../lib/p5Harness.js";
 
 // Students only see problems for their own level (SMP/SMA); problems without a level are for everyone.
 // level is stored as [] / [""] / ["SMP"], or as a plain string on some older problems.
@@ -79,8 +80,10 @@ export const updateProblem = async (req, res) => {
   }
 };
 
-// Test cases are the answer key: never send them to students.
-const HIDE_ANSWERS = "-hiddenInputs -expectedOutput";
+// Test cases, reference sketches and check code are the answer key: never send them to students.
+const HIDE_ANSWERS = "-hiddenInputs -expectedOutput -p5.referenceCode -p5.checks.fn";
+// the recorded target animation is only needed on the problem's own page, not in lists
+const HIDE_FOR_LIST = `${HIDE_ANSWERS} -p5.demo`;
 
 const LANGUAGES = ["javascript", "python", "java"];
 
@@ -115,6 +118,67 @@ function checkSubmitLimit(userId) {
   return null;
 }
 
+// Input/output problems: run the code on every hidden input and compare what it prints.
+export async function gradeIo(problem, code, language) {
+  const inputs = problem.hiddenInputs || [];
+  const expected = (problem.expectedOutput?.[language] || "").trim().split("\n");
+  if (inputs.length === 0) return { notGradable: "This problem has no test cases yet." };
+
+  const results = await runTests(language, code, inputs.map((input) => input.replace(/\\n/g, "\n")));
+
+  const outputs = [];
+  // pass/fail per test case, so students see which ones are wrong (inputs and expected outputs stay hidden)
+  const tests = [];
+  let error = "";
+  // fewer results than test cases only happens when a run failed
+  let passed = results.length === inputs.length;
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    if (result.error && result.error.trim() !== "") {
+      error = result.error;
+      passed = false;
+      break;
+    }
+    const actual = (result.output || "").trim();
+    outputs.push(actual);
+    const ok = normalizeOutput(actual) === normalizeOutput(expected[i] || "");
+    tests.push(ok);
+    if (!ok) passed = false;
+  }
+  return { passed, outputs, tests, total: inputs.length, error };
+}
+
+// p5 sketch problems: run the student's and the reference sketch headless and evaluate the checks.
+export async function gradeSketch(problem, code, language) {
+  if (language !== "javascript") return { notGradable: "This problem is a p5.js sketch: write it in JavaScript." };
+  const checks = problem.p5?.checks || [];
+  if (!problem.p5?.referenceCode || checks.length === 0) return { notGradable: "This problem has no checks yet." };
+
+  const harness = buildHarness({
+    studentCode: code,
+    referenceCode: problem.p5.referenceCode,
+    scenarios: problem.p5.scenarios || {},
+    checks: checks.map((c) => ({ name: c.name, scenario: c.scenario, fn: c.fn })),
+  });
+  const run = await runCode("javascript", harness, "");
+  const at = (run.output || "").lastIndexOf(P5_MARKER);
+  if (at === -1) {
+    // the runner failed, or the sketch hung the whole run
+    return { passed: false, outputs: [], tests: [], total: checks.length, checks: [], error: run.error || "Your sketch produced no result." };
+  }
+
+  const { error, checks: results } = JSON.parse(run.output.slice(at + P5_MARKER.length));
+  const passed = !error && results.length > 0 && results.every((c) => c.passed);
+  return {
+    passed,
+    outputs: [],
+    tests: error ? [] : results.map((c) => c.passed),
+    total: results.length,
+    checks: results,
+    error: error || "",
+  };
+}
+
 // Runs the code against the hidden test cases on the server and records the result.
 export const submitProblem = async (req, res) => {
   const user = req.user;
@@ -135,33 +199,9 @@ export const submitProblem = async (req, res) => {
       return res.status(404).json({ message: "Problem not found" });
     }
 
-    const inputs = problem.hiddenInputs || [];
-    const expected = (problem.expectedOutput?.[language] || "").trim().split("\n");
-    if (inputs.length === 0) {
-      return res.json({ passed: false, outputs: [], error: "This problem has no test cases yet." });
-    }
-
-    const results = await runTests(language, code, inputs.map((input) => input.replace(/\\n/g, "\n")));
-
-    const outputs = [];
-    // pass/fail per test case, so students see which ones are wrong (inputs and expected outputs stay hidden)
-    const tests = [];
-    let error = "";
-    // fewer results than test cases only happens when a run failed
-    let passed = results.length === inputs.length;
-    for (let i = 0; i < results.length; i++) {
-      const result = results[i];
-      if (result.error && result.error.trim() !== "") {
-        error = result.error;
-        passed = false;
-        break;
-      }
-      const actual = (result.output || "").trim();
-      outputs.push(actual);
-      const ok = normalizeOutput(actual) === normalizeOutput(expected[i] || "");
-      tests.push(ok);
-      if (!ok) passed = false;
-    }
+    const graded = problem.type === "p5" ? await gradeSketch(problem, code, language) : await gradeIo(problem, code, language);
+    if (graded.notGradable) return res.json({ passed: false, outputs: [], error: graded.notGradable });
+    const { passed, error } = graded;
 
     // A failure of the code runner itself (rate limit, network) is not the student's attempt
     const runnerFailed = /^(Code runner|Failed to execute code)/.test(error);
@@ -183,7 +223,8 @@ export const submitProblem = async (req, res) => {
       await user.save();
     }
 
-    return res.json({ passed, outputs, tests, total: inputs.length, error });
+    const { notGradable: _unused, ...response } = graded;
+    return res.json(response);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Server error" });
@@ -240,7 +281,7 @@ export const getSolvedProblem = async (req, res) => {
     const solvedProblems = user.solvedProblems || [];
 
     const visibility = user.role === "Admin" ? {} : studentProblemFilter(user);
-    const problems = await Problems.find(visibility).select(HIDE_ANSWERS).sort({ difficultyLevel: 1, problemId: 1});
+    const problems = await Problems.find(visibility).select(HIDE_FOR_LIST).sort({ difficultyLevel: 1, problemId: 1});
     const drafts = user.drafts || [];
     const results = problems.map((p) => {
       const status = solvedProblems.find(
@@ -297,7 +338,7 @@ export const getProblemById = async (req, res) => {
 
 export const getProblems = async (req, res) =>{
   try {
-    const problems = await Problems.find({ hidden: { $ne: true } }).select(HIDE_ANSWERS).sort({ difficultyLevel: 1, problemId: 1});
+    const problems = await Problems.find({ hidden: { $ne: true } }).select(HIDE_FOR_LIST).sort({ difficultyLevel: 1, problemId: 1});
     return res.json(problems);
   } catch (error) {
     return res.status(500).json({message: "Server error"})

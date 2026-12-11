@@ -7,6 +7,8 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import ProblemDescription from "../components/ProblemDescription";
 import OutputPanel from "../components/OutputPanel";
 import CodeEditorPanel from "../components/CodeEditorPanel";
+import TargetAnimation from "../components/TargetAnimation";
+import SketchPreview from "../components/SketchPreview";
 
 import toast from "react-hot-toast";
 import confetti from "canvas-confetti";
@@ -57,6 +59,8 @@ function ProblemPage() {
   const [outputArr, setOutputArr] = useState(null);
   // pass/fail per test case from the server: { tests: [true, false, ...], total }
   const [testInfo, setTestInfo] = useState(null);
+  // bumps on every Run, which restarts the sketch preview (p5 problems)
+  const [previewRun, setPreviewRun] = useState(0);
 
   const [currentProblemId, setCurrentProblemId] = useState(null);
   const [selectedLanguage, setSelectedLanguage] = useState("python");
@@ -135,12 +139,15 @@ function ProblemPage() {
       setSaveStatus("");
       setCurrentProblemId(problem);
       // open in the language the student last worked in, otherwise their class's language
-      const language = lastLanguage(problem, problem.starterCode?.[defaultLanguage] ? defaultLanguage : "python");
+      // p5 sketches are always JavaScript
+      const language =
+        problem.type === "p5" ? "javascript" : lastLanguage(problem, problem.starterCode?.[defaultLanguage] ? defaultLanguage : "python");
       setSelectedLanguage(language);
       setCode(codeFor(problem, language));
 
       setOutputArr([])
       setTestInfo(null);
+      setPreviewRun(0);
       setIsCorrect(null);
       setError(null);
       setSolved(problem.solved || null);
@@ -182,6 +189,8 @@ function ProblemPage() {
 
   // The server runs the hidden test cases and decides pass/fail, so students can't fake a solve.
   const handleRunCode = async () => {
+    // sketch problems: restart the live preview with the current code
+    setPreviewRun((n) => n + 1);
     flushSave();
     setIsRunning(true);
     setOutputArr([])
@@ -201,7 +210,7 @@ function ProblemPage() {
       });
 
       setOutputArr(result.outputs || []);
-      setTestInfo({ tests: result.tests || [], total: result.total || 0 });
+      setTestInfo({ tests: result.tests || [], total: result.total || 0, checks: result.checks });
       setError(result.error || "");
       setIsCorrect(result.passed);
 
@@ -247,6 +256,58 @@ function ProblemPage() {
       <div className="flex justify-center items-center h-screen text-[60px] gap-2"><Loader2Icon className="size-16 animate-spin" />Loading...</div>
     );
 
+  const isSketch = currentProblemId.type === "p5";
+  // the recorded target animation only comes with the single-problem request, not the list
+  const demo = problemId?.p5?.demo;
+
+  const descriptionEl = (
+    <ProblemDescription
+      problem={currentProblemId}
+      currentProblemId={id}
+      onProblemChange={handleProblemChange}
+      allProblems={problemsData}
+      solved={solved}
+      user={userz}
+      extra={isSketch ? <TargetAnimation demo={demo} /> : null}
+    />
+  );
+  const editorEl = (
+    <CodeEditorPanel
+      selectedLanguage={selectedLanguage}
+      code={code}
+      isRunning={isRunning}
+      lockedLanguage={isSketch ? "JavaScript · p5.js" : null}
+      onLanguageChange={handleLanguageChange}
+      onCodeChange={handleCodeChange}
+      saveStatus={saveStatus}
+      onRunCode={handleRunCode}
+    />
+  );
+  const outputEl = (
+    <OutputPanel
+      output={outputArr}
+      tests={testInfo?.tests}
+      total={testInfo?.total}
+      checks={isSketch ? testInfo?.checks || [] : undefined}
+      error={error}
+      isCorrect={isCorrect}
+      solved={solved}
+      isRunning={isRunning}
+      handleProblemChange={handleProblemChange}
+      nextProb={nextProb}
+    />
+  );
+  // sketch problems: the running sketch next to (on phones above) the checks
+  const bottomEl = isSketch ? (
+    <div className="h-full grid grid-rows-2 sm:grid-rows-1 sm:grid-cols-2 sm:divide-x divide-base-300">
+      <SketchPreview code={code} runId={previewRun} />
+      {outputEl}
+    </div>
+  ) : (
+    outputEl
+  );
+  const bottomSize = isSketch ? 45 : 30;
+
   return (
     <div className="h-screen bg-base-100 flex flex-col">
       <Navbar />
@@ -257,46 +318,21 @@ function ProblemPage() {
         <div className="md:hidden h-full">
           <PanelGroup direction="vertical">
             <Panel defaultSize={40} minSize={20}>
-              <ProblemDescription
-                problem={currentProblemId}
-                currentProblemId={id}
-                onProblemChange={handleProblemChange}
-                allProblems={problemsData}
-                solved={solved}
-                user={userz}
-              />
+              {descriptionEl}
             </Panel>
 
             <PanelResizeHandle className="h-1.5 md:h-2 bg-primary md:bg-base-300 hover:bg-primary transition-colors cursor-row-resize" />
 
             <Panel defaultSize={60} minSize={30}>
               <PanelGroup direction="vertical">
-                <Panel defaultSize={70} minSize={30}>
-                  <CodeEditorPanel
-                    selectedLanguage={selectedLanguage}
-                    code={code}
-                    isRunning={isRunning}
-                    onLanguageChange={handleLanguageChange}
-                    onCodeChange={handleCodeChange}
-                    saveStatus={saveStatus}
-                    onRunCode={handleRunCode}
-                  />
+                <Panel defaultSize={100 - bottomSize} minSize={30}>
+                  {editorEl}
                 </Panel>
 
                 <PanelResizeHandle className="h-1.5 md:h-2 bg-primary md:bg-base-300 hover:bg-primary transition-colors cursor-row-resize" />
 
-                <Panel ref={mobileOutputRef} defaultSize={30} minSize={20}>
-                  <OutputPanel
-                    output={outputArr}
-                    tests={testInfo?.tests}
-                    total={testInfo?.total}
-                    error={error}
-                    isCorrect={isCorrect}
-                    solved={solved}
-                    isRunning={isRunning}
-                    handleProblemChange={handleProblemChange}
-                    nextProb={nextProb}
-                  />
+                <Panel ref={mobileOutputRef} defaultSize={bottomSize} minSize={20}>
+                  {bottomEl}
                 </Panel>
               </PanelGroup>
             </Panel>
@@ -307,46 +343,21 @@ function ProblemPage() {
         <div className="hidden md:flex h-full">
           <PanelGroup direction="horizontal">
             <Panel defaultSize={40} minSize={30}>
-              <ProblemDescription
-                problem={currentProblemId}
-                currentProblemId={id}
-                onProblemChange={handleProblemChange}
-                allProblems={problemsData}
-                solved={solved}
-                user={userz}
-              />
+              {descriptionEl}
             </Panel>
 
             <PanelResizeHandle className="w-2 bg-base-300 hover:bg-primary transition-colors cursor-col-resize" />
 
             <Panel defaultSize={60} minSize={30}>
               <PanelGroup direction="vertical">
-                <Panel defaultSize={70} minSize={30}>
-                  <CodeEditorPanel
-                    selectedLanguage={selectedLanguage}
-                    code={code}
-                    isRunning={isRunning}
-                    onLanguageChange={handleLanguageChange}
-                    onCodeChange={handleCodeChange}
-                    saveStatus={saveStatus}
-                    onRunCode={handleRunCode}
-                  />
+                <Panel defaultSize={100 - bottomSize} minSize={30}>
+                  {editorEl}
                 </Panel>
 
                 <PanelResizeHandle className="h-2 bg-base-300 hover:bg-primary transition-colors cursor-row-resize" />
 
-                <Panel ref={desktopOutputRef} defaultSize={30} minSize={20}>
-                  <OutputPanel
-                    output={outputArr}
-                    tests={testInfo?.tests}
-                    total={testInfo?.total}
-                    error={error}
-                    isCorrect={isCorrect}
-                    solved={solved}
-                    isRunning={isRunning}
-                    handleProblemChange={handleProblemChange}
-                    nextProb={nextProb}
-                  />
+                <Panel ref={desktopOutputRef} defaultSize={bottomSize} minSize={20}>
+                  {bottomEl}
                 </Panel>
               </PanelGroup>
             </Panel>

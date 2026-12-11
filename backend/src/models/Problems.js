@@ -34,6 +34,15 @@ const problemsSchema = new mongoose.Schema(
     level: [String],
     // hidden problems are only listed for admins
     hidden: { type: Boolean, default: false },
+    // "io": graded by comparing printed output with expectedOutput per hidden input
+    // "p5": a p5.js sketch, graded by checks that compare its drawing with a reference sketch
+    type: { type: String, enum: ["io", "p5"], default: "io" },
+    p5: {
+      referenceCode: String, // answer key, never sent to students
+      scenarios: { type: mongoose.Schema.Types.Mixed }, // name -> { frames, seed, events }
+      checks: [{ _id: false, name: String, scenario: String, fn: String }], // fn is never sent to students
+      demo: { type: mongoose.Schema.Types.Mixed }, // recorded reference drawing, shown as the target animation
+    },
   },
   { timestamps: true }
 );

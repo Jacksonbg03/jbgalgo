@@ -7,7 +7,8 @@ const Lines = ({ text }) => (
   <pre className="font-mono text-sm whitespace-pre-wrap break-words">{(text || "").split("\\n").join("\n")}</pre>
 );
 
-function ProblemDescription({ problem, currentProblemId, onProblemChange, allProblems, solved, user }) {
+// extra: shown right after the description, e.g. the target animation of a p5 sketch problem
+function ProblemDescription({ problem, currentProblemId, onProblemChange, allProblems, solved, user, extra }) {
   const notes = problem.description.notes || [];
 
   return (
@@ -53,6 +54,8 @@ function ProblemDescription({ problem, currentProblemId, onProblemChange, allPro
             </ul>
           )}
         </section>
+
+        {extra}
 
         {problem.examples?.length > 0 && (
           <section className="space-y-2">

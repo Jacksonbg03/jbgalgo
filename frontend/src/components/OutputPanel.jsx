@@ -17,8 +17,10 @@ const STATUS = {
   error: { icon: BugIcon, label: "Error", className: "text-error", hint: "The message usually includes the line number." },
 };
 
-function OutputPanel({ output, tests, total, error, isCorrect, solved, isRunning, handleProblemChange, nextProb }) {
+// checks: for p5 sketch problems, [{ name, passed, message }] instead of per-test outputs
+function OutputPanel({ output, tests, total, checks, error, isCorrect, solved, isRunning, handleProblemChange, nextProb }) {
   const outputs = output || [];
+  const isSketch = Array.isArray(checks);
   const testResults = tests || [];
   const passedCount = testResults.filter(Boolean).length;
   // a run opens the first failing test case (or the first one when everything passed)
@@ -28,7 +30,7 @@ function OutputPanel({ output, tests, total, error, isCorrect, solved, isRunning
 
   let status = null;
   if (error) status = isServerBusy(error) ? "busy" : "error";
-  else if (outputs.length > 0) status = isCorrect && solved ? "accepted" : "wrong";
+  else if (outputs.length > 0 || (isSketch && checks.length > 0)) status = isCorrect && solved ? "accepted" : "wrong";
 
   const s = status && STATUS[status];
   const Icon = s?.icon;
@@ -48,7 +50,7 @@ function OutputPanel({ output, tests, total, error, isCorrect, solved, isRunning
               <Icon className="size-4" /> {s.label}
               {total > 0 && (status === "accepted" || status === "wrong") && (
                 <span className="font-normal text-base-content/70">
-                  · {passedCount}/{total} test{total === 1 ? "" : "s"} passed
+                  · {passedCount}/{total} {isSketch ? "check" : "test"}{total === 1 ? "" : "s"} passed
                 </span>
               )}
             </span>
@@ -63,12 +65,34 @@ function OutputPanel({ output, tests, total, error, isCorrect, solved, isRunning
 
       <div className="flex-1 overflow-auto p-3 sm:p-4 space-y-3">
         {!status && !isRunning && (
-          <p className="text-base-content/50">Click "Run Code" to check your solution against the test cases.</p>
+          <p className="text-base-content/50">Click "Run Code" to check your solution{isSketch ? "" : " against the test cases"}.</p>
         )}
 
-        {s && !isRunning && <p className="text-sm text-base-content/60">{s.hint}</p>}
+        {s && !isRunning && (
+          <p className="text-sm text-base-content/60">
+            {isSketch && status === "wrong" ? "Compare your sketch with the target animation." : s.hint}
+          </p>
+        )}
 
-        {!isRunning && status === "error" && total > 1 && (
+        {!isRunning && isSketch && (status === "accepted" || status === "wrong") && (
+          <ul className="space-y-1.5">
+            {checks.map((c, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm">
+                {c.passed ? (
+                  <CheckCircle2Icon className="size-4 shrink-0 mt-0.5 text-success" />
+                ) : (
+                  <XCircleIcon className="size-4 shrink-0 mt-0.5 text-error" />
+                )}
+                <span>
+                  <span className={c.passed ? "" : "font-semibold"}>{c.name}</span>
+                  {!c.passed && c.message && <span className="block text-base-content/60">{c.message}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {!isRunning && status === "error" && total > 1 && !isSketch && (
           <p className="text-sm text-base-content/60">
             {testResults.length === 0
               ? `The error happened on test 1 of ${total}.`
@@ -80,7 +104,7 @@ function OutputPanel({ output, tests, total, error, isCorrect, solved, isRunning
           <pre className="text-sm font-mono bg-base-200 rounded-md p-3 whitespace-pre-wrap break-words">{error}</pre>
         )}
 
-        {!isRunning && (status === "accepted" || status === "wrong") && (
+        {!isRunning && !isSketch && (status === "accepted" || status === "wrong") && (
           <>
             {outputs.length > 1 && (
               <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Test cases">
