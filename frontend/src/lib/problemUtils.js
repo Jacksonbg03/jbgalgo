@@ -204,3 +204,16 @@ export const getAssignmentGroups = (problems, user) => {
   const past = list.filter((g) => g.overdue).sort((a, b) => b.deadline - a.deadline);
   return { upcoming, past };
 };
+
+// ---------- problem picker ----------
+const createdTime = (p) => new Date(p.createdAt || 0).getTime();
+
+/** Problems for the picker on a problem page: newest first, solved ones left out (except the one that is open). */
+export const pickerProblems = (problems, currentProblemId) =>
+  (problems || [])
+    .filter((p) => !p.solved || p.problemId === currentProblemId)
+    .sort((a, b) => createdTime(b) - createdTime(a));
+
+/** Where "Next Problem" goes: the newest unsolved problem other than the open one, or null. */
+export const nextUnsolvedProblemId = (problems, currentProblemId) =>
+  pickerProblems(problems, currentProblemId).find((p) => p.problemId !== currentProblemId)?.problemId || null;

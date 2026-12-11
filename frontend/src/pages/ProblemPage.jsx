@@ -16,6 +16,7 @@ import { useProblemById, useSubmitProblem, useSolvedProblem } from "../hooks/use
 import { Loader2Icon } from "lucide-react";
 import { useGetUser } from "../hooks/useUsers";
 import { problemsApi } from "../api/problems";
+import { nextUnsolvedProblemId } from "../lib/problemUtils";
 
 // output panel height (% of the editor column) once code has been run
 const OUTPUT_SIZE_AFTER_RUN = 45;
@@ -83,7 +84,8 @@ function ProblemPage() {
   const resProb = index !== -1 ? problemsData.slice(index, index + 2) : [];
   const problem = errorData ? resProb[0] : problemId
 
-  const nextProb = resProb && resProb.length ? (resProb[1] ? resProb[1].problemId : []) : [];
+  // same order as the problem picker: the newest unsolved problem
+  const nextProb = errorData ? nextUnsolvedProblemId(problemsData, problemId.problemId) : null;
 
   // SMA classes learn JavaScript (p5.js), SMP classes Python
   const defaultLanguage = userz.level === "SMA" ? "javascript" : "python";

@@ -1,6 +1,7 @@
 import { CheckCircle2Icon } from "lucide-react";
 import { getDifficultyBadgeClass } from "../lib/utils";
 import DeadlineBadge from "./DeadlineBadge";
+import { pickerProblems } from "../lib/problemUtils";
 
 // example inputs/outputs store line breaks as a literal "\n"
 const Lines = ({ text }) => (
@@ -34,7 +35,7 @@ function ProblemDescription({ problem, currentProblemId, onProblemChange, allPro
           onChange={(e) => onProblemChange(e.target.value)}
           aria-label="Choose a problem"
         >
-          {(allProblems || []).map((p) => (
+          {pickerProblems(allProblems, currentProblemId).map((p) => (
             <option key={p.problemId} value={p.problemId}>
               {p.title} - {p.difficulty}
             </option>
